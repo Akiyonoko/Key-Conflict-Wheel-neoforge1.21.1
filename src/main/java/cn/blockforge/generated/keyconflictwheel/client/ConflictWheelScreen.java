@@ -36,6 +36,20 @@ import java.util.Map;
  * 鼠标停在扇区上会弹出提示框（完整功能名／分类，小扇区文字显示不全时看这里）；
  * 右下角"确认"保存位置／大小／顺序，左下角"取消"放弃改动，"居中"一键回到屏幕正中。
  * 按 ESC／右键也等于取消。
+ *
+ * <p>代码区块（按方法名找，别从头扫 1400 行）：
+ * <ul>
+ *   <li>{@code layout()} —— 每帧按屏幕尺寸算一次所有几何：圆盘半径、扇区环、按钮位置、把手位置，并把中心夹回屏幕内</li>
+ *   <li>{@code render()} —— 绘制入口，顺序固定：压暗背景 → 底盘 → 扇区 → 标签 → 把手 → 提示</li>
+ *   <li>{@code updateZone() / sectorByAngle()} —— 鼠标坐标换算成圈层和扇区，命中判定的唯一来源</li>
+ *   <li>{@code mouse*()} —— 全部交互都在这几个方法里：选扇区、拖位置、拖缩放、拖重排、拖按钮排</li>
+ *   <li>{@code enterAdjust() / confirmAdjust() / cancelAdjust()} —— 调整模式的进出与回滚，位置和顺序的保存也在这一组</li>
+ *   <li>{@code fireOnRelease()} —— 物理键松开那一刻的结算：内圈短按、外圈长按、中心取消</li>
+ *   <li>{@code draw*() / fill*()} —— 纯绘制辅助，不碰状态；只改外观时只看这些</li>
+ * </ul>
+ *
+ * <p>改这个类之前先想清楚一件事：它<b>不</b>走 {@code Minecraft.screen}，是覆盖层自绘，
+ * 所以别在这里调用任何依赖「界面已打开」的原版逻辑（比如 setScreen / releaseAll）。
  */
 public final class ConflictWheelScreen extends Screen {
 
