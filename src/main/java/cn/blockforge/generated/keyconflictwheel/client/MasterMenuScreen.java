@@ -10,14 +10,10 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 总控菜单（默认按 K 打开）：
- * 顶部依次是功能总开关、轮盘大小（5 档）、轮盘音效、长按连发、结束全部长按、轮盘位置复位；
- * 下面是已拉黑按键列表（WASD、空格、鼠标左右键出厂就拉黑，防止走路挖方块弹轮盘），
- * 条目多时可用鼠标滚轮滚动，可逐个解除、一键清空，或"恢复默认拉黑"装回来。
- *
- * <p>代码结构很简单：字段区（滚动位置 + 按钮缓存）→ {@code init()} 一次性搭出全部按钮
- * → {@code render()} 画列表和滚动条 → 底部固定「清空 / 恢复默认」行。
- * 没有状态机，改这个界面基本只动 init() 和 render()。
+ * 总控菜单（默认按 K 打开）：一张居中的圆角面板，沿用轮盘当前风格的色板。
+ * 顶部是功能总开关；下面两列是大小／风格、音效／连发、结束长按／复位布局；
+ * 再往下是已拉黑按键列表（滚轮滚动，逐条解除或一键清空／恢复默认）；底部是完成按钮与提示。
+ * 所有按钮仍是原版 Button（焦点、朗读、点击逻辑不变），只是换成 {@link WheelButton} 的画法。
  */
 public final class MasterMenuScreen extends Screen {
 
@@ -29,19 +25,18 @@ public final class MasterMenuScreen extends Screen {
             "key_conflict_wheel.menu.scale.large",
             "key_conflict_wheel.menu.scale.xlarge"};
 
-    /** 一行拉黑条目的高度（像素） */
-    private static final int ROW_H = 22;
-
     private final List<KeyRef> rows = new ArrayList<>();
     private final List<Button> rowButtons = new ArrayList<>();
-    /** 列表可视区（滚动发生在这里），以及区底"清空／恢复"那一行的位置 */
-    private int areaTop;
-    private int areaBottom;
-    private int actionsY;
     /** 当前滚动量（像素），0＝最顶 */
     private int scroll;
-    /** 最大可滚动量，0＝条目少，一屏装得下 */
+    /** 最大可滚动量 */
     private int maxScroll;
+
+    // 布局（init 里算一次，render 用）
+    private int cardX, cardY, cardW, cardH;
+    private int innerX, innerW, pad;
+    private int titleY, listHeaderY, listTop, listBottom, listRowH;
+    private int actionsY, hintY, closeY, closeH;
 
     public MasterMenuScreen() {
         super(Component.translatable("key_conflict_wheel.menu.title"));
@@ -50,7 +45,7 @@ public final class MasterMenuScreen extends Screen {
     @Override
     protected void init() {
         WheelConfig cfg = WheelConfig.get();
-        int cx = this.width / 2;
+        WheelTheme th = cfg.style().theme();
 
         rows.clear();
         for (String s : cfg.blacklisted) {
@@ -60,110 +55,151 @@ public final class MasterMenuScreen extends Screen {
         rows.sort(Comparator.comparing(r -> r.display().getString()));
         rowButtons.clear();
 
-        int hintY = this.height - 62;
-        actionsY = hintY - 26;
-        areaTop = 166;
-        areaBottom = Math.max(actionsY - 8, areaTop + ROW_H);
-        maxScroll = Math.max(0, rows.size() * ROW_H - (areaBottom - areaTop));
-        scroll = Math.max(0, Math.min(scroll, maxScroll));
+        // ---------- 版面 ----------
+        int W = this.width, H = this.height;
+        cardW = Math.min(W - 16, 390);
+        cardH = Math.min(H - 12, 436);
+        cardX = (W - cardW) / 2;
+        cardY = (H - cardH) / 2;
+        boolean compact = cardH < 330;
+        pad = compact ? 10 : 14;
+        int rowH = compact ? 20 : 22;
+        int gap = compact ? 3 : 4;
+        innerX = cardX + pad;
+        innerW = cardW - pad * 2;
+        int halfW = (innerW - 6) / 2;
+        int rightW = innerW - halfW - 6;
 
-        addRenderableWidget(Button.builder(masterLabel(cfg), b -> {
+        int y = cardY + (compact ? 7 : 10);
+        titleY = y;
+        y += compact ? 14 : 16;
+        listRowH = compact ? 18 : 20;
+        closeH = compact ? 20 : 22;
+
+        // 总开关
+        addRenderableWidget(new WheelButton(innerX, y, innerW, rowH, masterLabel(cfg), b -> {
             cfg.masterEnabled = !cfg.masterEnabled;
             cfg.save();
             if (!cfg.masterEnabled) ConflictWheelClient.INSTANCE.stopAllHolds();
             b.setMessage(masterLabel(cfg));
-        }).bounds(cx - 110, 24, 220, 20).build());
+        }, WheelButton.Kind.SETTING, th.info));
+        y += rowH + gap;
 
-        addRenderableWidget(Button.builder(scaleLabel(cfg), b -> {
+        // 大小 ｜ 风格
+        addRenderableWidget(new WheelButton(innerX, y, halfW, rowH, scaleLabel(cfg), b -> {
             cfg.wheelScale = SCALES[(scaleIndex(cfg) + 1) % SCALES.length];
             cfg.save();
             b.setMessage(scaleLabel(cfg));
-        }).bounds(cx - 110, 46, 106, 20).build());
-
-        // 界面风格：和"轮盘大小"同一排左右各占一半
-        addRenderableWidget(Button.builder(styleLabel(cfg), b -> {
+        }, WheelButton.Kind.SETTING, th.info));
+        addRenderableWidget(new WheelButton(innerX + halfW + 6, y, rightW, rowH, styleLabel(cfg), b -> {
             cfg.cycleStyle();
             b.setMessage(styleLabel(cfg));
             WheelSounds.openMenu();
-        }).bounds(cx + 4, 46, 106, 20).build());
+        }, WheelButton.Kind.SETTING, th.accentStyle));
+        y += rowH + gap;
 
-        addRenderableWidget(Button.builder(soundLabel(cfg), b -> {
+        // 音效 ｜ 连发
+        addRenderableWidget(new WheelButton(innerX, y, halfW, rowH, soundLabel(cfg), b -> {
             cfg.soundsEnabled = !cfg.soundsEnabled;
             cfg.save();
             b.setMessage(soundLabel(cfg));
             if (cfg.soundsEnabled) WheelSounds.openMenu();
-        }).bounds(cx - 110, 68, 220, 20).build());
-
-        addRenderableWidget(Button.builder(repeatLabel(cfg), b -> {
+        }, WheelButton.Kind.SETTING, th.info));
+        addRenderableWidget(new WheelButton(innerX + halfW + 6, y, rightW, rowH, repeatLabel(cfg), b -> {
             cfg.longPressRepeat = !cfg.longPressRepeat;
             cfg.save();
             b.setMessage(repeatLabel(cfg));
             WheelSounds.openMenu();
-        }).bounds(cx - 110, 90, 220, 20).build());
+        }, WheelButton.Kind.SETTING, th.info));
+        y += rowH + gap;
 
-        addRenderableWidget(Button.builder(holdLabel(), b -> {
+        // 结束长按 ｜ 复位布局
+        addRenderableWidget(new WheelButton(innerX, y, halfW, rowH, holdLabel(), b -> {
             ConflictWheelClient.INSTANCE.stopAllHolds();
             rebuildWidgets();
-        }).bounds(cx - 110, 112, 220, 20).build());
-
-        addRenderableWidget(Button.builder(layoutLabel(cfg), b -> {
+        }, WheelButton.Kind.ACTION, th.accentHold));
+        addRenderableWidget(new WheelButton(innerX + halfW + 6, y, rightW, rowH, layoutLabel(cfg), b -> {
             WheelConfig c = WheelConfig.get();
             c.resetPosition();
             c.resetButtons();
             b.setMessage(layoutLabel(c));
             WheelSounds.openMenu();
-        }).bounds(cx - 110, 134, 220, 20).build());
+        }, WheelButton.Kind.ACTION, th.info));
+        y += rowH + gap;
+
+        // ---------- 列表与底部（自底向上排） ----------
+        listHeaderY = y;
+        y += compact ? 11 : 13;
+        listTop = y;
+
+        int padB = compact ? 8 : 14;
+        closeY = cardY + cardH - padB - closeH;
+        int hintsBlock = 19;
+        hintY = closeY - (compact ? 4 : 5) - hintsBlock;
+        actionsY = hintY - (compact ? 4 : 5) - rowH;
+        listBottom = actionsY - (compact ? 3 : 6);
+
+        int listH = Math.max(0, listBottom - listTop);
+        int visibleRows = Math.max(1, listH / listRowH);
+        maxScroll = Math.max(0, (rows.size() - visibleRows) * listRowH);
+        scroll = Math.max(0, Math.min(scroll, maxScroll));
 
         for (KeyRef ref : rows) {
-            rowButtons.add(addRenderableWidget(Button.builder(
+            WheelButton rb = new WheelButton(innerX + innerW - 48, 0, 46, listRowH - 2,
                     Component.translatable("key_conflict_wheel.menu.unblacklist"), b -> {
                 cfg.unblacklist(ref);
                 rebuildWidgets();
-            }).bounds(cx + 78, 0, 44, 20).build()));
+            }, WheelButton.Kind.ACTION, th.info);
+            addRenderableWidget(rb);
+            rowButtons.add(rb);
         }
         applyScroll();
 
         boolean showClear = !rows.isEmpty();
         boolean showRestore = cfg.hasMissingDefaults();
         boolean both = showClear && showRestore;
+        int actionH = compact ? 20 : 22;
         if (showClear) {
-            addRenderableWidget(Button.builder(Component.translatable("key_conflict_wheel.menu.clear_all"), b -> {
+            addRenderableWidget(new WheelButton(innerX, actionsY, both ? halfW : innerW, actionH,
+                    Component.translatable("key_conflict_wheel.menu.clear_all"), b -> {
                 cfg.blacklisted.clear();
                 cfg.save();
                 scroll = 0;
                 rebuildWidgets();
-            }).bounds(cx - 110, actionsY, both ? 106 : 220, 20).build());
+            }, WheelButton.Kind.ACTION, th.danger));
         }
         if (showRestore) {
-            addRenderableWidget(Button.builder(Component.translatable("key_conflict_wheel.menu.restore_defaults"), b -> {
+            addRenderableWidget(new WheelButton(both ? innerX + halfW + 6 : innerX, actionsY,
+                    both ? rightW : innerW, actionH,
+                    Component.translatable("key_conflict_wheel.menu.restore_defaults"), b -> {
                 cfg.restoreDefaults();
                 WheelSounds.openMenu();
                 rebuildWidgets();
-            }).bounds(both ? cx + 4 : cx - 110, actionsY, both ? 106 : 220, 20).build());
+            }, WheelButton.Kind.ACTION, th.success));
         }
 
-        addRenderableWidget(Button.builder(Component.translatable("key_conflict_wheel.menu.close"), b -> onClose())
-                .bounds(cx - 110, this.height - 38, 220, 20).build());
+        addRenderableWidget(new WheelButton(innerX, closeY, innerW, closeH,
+                Component.translatable("key_conflict_wheel.menu.close"), b -> onClose(),
+                WheelButton.Kind.PRIMARY, th.accentShort));
     }
 
-    /** 按当前滚动量摆放每一行的"解除"按钮，并只显示可视区内的行 */
+    /** 按当前滚动量摆放每一行的"解除"按钮，只显示完整落在可视区里的行 */
     private void applyScroll() {
         for (int i = 0; i < rowButtons.size(); i++) {
             Button b = rowButtons.get(i);
-            int y = areaTop + i * ROW_H - scroll;
-            b.setY(y);
-            b.visible = y + 20 >= areaTop && y <= areaBottom;
+            int y = listTop + i * listRowH - scroll;
+            b.setY(y + 1);
+            b.visible = y >= listTop && y + listRowH <= listBottom;
         }
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (maxScroll > 0) {
-            int cx = this.width / 2;
-            boolean overList = mouseX >= cx - 118 && mouseX <= cx + 132
-                    && mouseY >= areaTop - 6 && mouseY <= areaBottom + 6;
+            boolean overList = mouseX >= innerX - 6 && mouseX <= innerX + innerW + 8
+                    && mouseY >= listTop - 6 && mouseY <= listBottom + 6;
             if (overList) {
-                int next = (int) Math.max(0, Math.min(maxScroll, scroll - scrollY * (ROW_H + 2)));
+                int next = (int) Math.max(0, Math.min(maxScroll, scroll - scrollY * listRowH));
                 if (next != scroll) {
                     scroll = next;
                     applyScroll();
@@ -176,51 +212,91 @@ public final class MasterMenuScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        WheelTheme th = WheelConfig.get().style().theme();
+        // 压暗整屏，颜色带当前风格的底色调
+        int dim = (0xD8 << 24) | (th.screenDim & 0x00FFFFFF);
+        graphics.fill(0, 0, this.width, this.height, dim);
+        // GuiGraphics 在界面里是批量提交的；先把压暗真正画到帧缓冲，再叠加自绘面板，避免顺序错乱
+        graphics.flush();
+
+        float tcx = cardX + cardW / 2f;
+        WheelDraw d = new WheelDraw(graphics.pose().last().pose());
+        d.roundShadow(cardX, cardY + 2, cardW, cardH, 14f, 12f, th.shadow);
+        d.roundPanel(cardX, cardY, cardW, cardH, 14f, th.tooltipTop, th.tooltipBottom, th.tooltipBorder);
+        d.stroke(tcx - 14f, titleY + 12.5f, tcx + 14f, titleY + 12.5f, 2f, WheelDraw.alpha(th.accentShort, 0.85f));
+        if (maxScroll > 0) {
+            int trackX = cardX + cardW - pad + 1;
+            int trackH = listBottom - listTop;
+            int contentH = rows.size() * listRowH;
+            int thumbH = Math.max(14, trackH * trackH / Math.max(1, contentH));
+            int thumbY = listTop + (trackH - thumbH) * scroll / maxScroll;
+            d.roundRect(trackX, listTop, 3f, trackH, 1.5f,
+                    WheelDraw.alpha(th.textMuted, 0.22f), WheelDraw.alpha(th.textMuted, 0.22f));
+            d.roundRect(trackX, thumbY, 3f, thumbH, 1.5f,
+                    WheelDraw.alpha(th.info, 0.75f), WheelDraw.alpha(th.info, 0.75f));
+        }
+        d.flush();
+        graphics.flush();
+
+        // 按钮先画（它们各自带自绘底板），文字最后统一盖上去，避免被后画的半透明层压暗
         super.render(graphics, mouseX, mouseY, partialTick);
-        int cx = this.width / 2;
-        graphics.drawCenteredString(this.font, this.title, cx, 10, 0xFFFFE08A);
 
-        // 标题行：已拉黑（N 个），装不下时追加灰色的"（滚轮滚动）"
+        // 标题与列表头（毛玻璃的浅色卡片上：深墨字、不加投影，避免小像素字发糊；暗色玻璃保持亮色标题+投影）
+        boolean shadow = !th.light;
+        String titleStr = this.title.getString();
+        graphics.drawString(this.font, titleStr, Math.round(tcx - this.font.width(titleStr) * 0.5f), titleY,
+                th.light ? th.text : th.title, shadow);
         Component header = Component.translatable("key_conflict_wheel.menu.blacklist_header", rows.size());
-        int headerY = areaTop - 14;
+        graphics.drawString(this.font, header, innerX + 6, listHeaderY, th.textMuted, shadow);
         if (maxScroll > 0) {
-            Component hint = Component.translatable("key_conflict_wheel.menu.scroll_hint");
-            int hw = this.font.width(header);
-            int gw = this.font.width(hint);
-            int startX = cx - (hw + 6 + gw) / 2;
-            graphics.drawString(this.font, header, startX, headerY, 0xFFFFFFFF);
-            graphics.drawString(this.font, hint, startX + hw + 6, headerY, 0xFF8A8A9A);
+            String hint = Component.translatable("key_conflict_wheel.menu.scroll_hint").getString();
+            int hw = this.font.width(hint);
+            int hx = Math.max(innerX + 6 + this.font.width(header) + 8, innerX + innerW - 4 - hw);
+            graphics.drawString(this.font, hint, hx, listHeaderY, WheelDraw.alpha(th.textMuted, 0.8f), shadow);
+        }
+
+        // 列表行：只画完整落在可视区里的
+        if (rows.isEmpty()) {
+            String empty = Component.translatable("key_conflict_wheel.menu.blacklist_empty").getString();
+            int ey = listTop + Math.max(0, (listBottom - listTop) / 2 - 4);
+            graphics.drawString(this.font, empty, Math.round(innerX + innerW / 2 - this.font.width(empty) * 0.5f), ey, th.textMuted, shadow);
         } else {
-            graphics.drawCenteredString(this.font, header, cx, headerY,
-                    rows.isEmpty() ? 0xFF9E9EAE : 0xFFFFFFFF);
-        }
-
-        int y = areaTop - scroll + 6;
-        for (KeyRef ref : rows) {
-            if (y >= areaTop - 4 && y <= areaBottom - 12) {
-                graphics.drawString(this.font, ref.display().copy().append(Component.literal("  (" + ref.type.name() + ")")),
-                        cx - 110, y, 0xE8E8F0);
+            for (int i = 0; i < rows.size(); i++) {
+                int y = listTop + i * listRowH - scroll;
+                if (y < listTop || y + listRowH > listBottom) continue;
+                KeyRef ref = rows.get(i);
+                String text = ref.display().getString() + "  (" + ref.type.name() + ")";
+                int ty = y + (listRowH - this.font.lineHeight) / 2;
+                int dot = Math.max(3, this.font.lineHeight - 5);
+                graphics.fill(innerX + 6, y + (listRowH - dot) / 2, innerX + 6 + dot, y + (listRowH - dot) / 2 + dot,
+                        WheelDraw.alpha(th.info, 0.7f));
+                graphics.drawString(this.font, text, innerX + 16, ty, th.text, shadow);
             }
-            y += ROW_H;
         }
 
-        // 细滚动条：贴在"解除"按钮右边
-        if (maxScroll > 0) {
-            int trackH = areaBottom - areaTop;
-            int thumbH = Math.max(14, trackH * trackH / (rows.size() * ROW_H));
-            int thumbY = areaTop + (trackH - thumbH) * scroll / maxScroll;
-            graphics.fill(cx + 126, areaTop, cx + 128, areaBottom, 0x40FFFFFF);
-            graphics.fill(cx + 126, thumbY, cx + 128, thumbY + thumbH, 0xA0FFFFFF);
-        }
+        // 底部两行提示
+        String hint1 = Component.translatable("key_conflict_wheel.menu.hint1",
+                ConflictWheelClient.MENU_KEY.getTranslatedKeyMessage()).getString();
+        String hint2 = Component.translatable("key_conflict_wheel.menu.hint2").getString();
+        drawFitCentered(graphics, hint1, tcx, hintY, innerW - 8, WheelDraw.alpha(th.textMuted, 0.92f), shadow);
+        drawFitCentered(graphics, hint2, tcx, hintY + 10, innerW - 8, WheelDraw.alpha(th.textMuted, 0.92f), shadow);
+        // 文字批次全部落到最上层
+        graphics.flush();
+    }
 
-        int hintY = this.height - 62;
-        graphics.drawCenteredString(this.font,
-                Component.translatable("key_conflict_wheel.menu.hint1",
-                        ConflictWheelClient.MENU_KEY.getTranslatedKeyMessage()),
-                cx, hintY, 0xFFB0B0C0);
-        graphics.drawCenteredString(this.font,
-                Component.translatable("key_conflict_wheel.menu.hint2"),
-                cx, hintY + 12, 0xFFB0B0C0);
+    private void drawFitCentered(GuiGraphics graphics, String text, float cx, int y, float maxW, int color, boolean shadow) {
+        float w = this.font.width(text);
+        if (w <= maxW || w <= 0.01f) {
+            graphics.drawString(this.font, text, cx - w * 0.5f, y, color, shadow);
+            return;
+        }
+        float fs = Math.max(0.62f, maxW / w);
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(cx, y, 0f);
+        pose.scale(fs, fs, 1f);
+        graphics.drawString(this.font, text, -w * 0.5f, 0f, color, shadow);
+        pose.popPose();
     }
 
     // ---------- 标签文案 ----------

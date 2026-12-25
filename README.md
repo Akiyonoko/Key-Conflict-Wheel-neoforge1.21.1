@@ -19,7 +19,7 @@ Built for modpacks where every key is already taken and you are tired of "which 
 - Combination keys (Alt+X, Ctrl+X) are left entirely to vanilla — the wheel never takes them over
 - Blacklist pre-filled with W/A/S/D, Space and mouse left/right, so walking and mining never pop the wheel; one click on the wheel blacklists the key you are looking at, and the K menu can undo any of it
 - Adjust Mode — drag to move the wheel, drag a handle to resize it, drag actions to reorder sectors, × clears a single keybind
-- Five wheel styles — Vanilla, Glass, Brass, Terminal, Twilight
+- Two wheel styles — Frosted Glass (default: almost fully transparent, only the wheel itself blurs the game behind it; white text, cyan = press, amber = hold) and Dark Glass (deep opaque-ish glass dial, cyan = press, amber = hold); switch in the K menu or via the style hotkey
 - Languages — English, 简体中文, 繁體中文, 日本語
 
 ## Install

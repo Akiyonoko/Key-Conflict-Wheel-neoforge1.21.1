@@ -1,6 +1,6 @@
 # 平台差异说明
 
-这个模组有两条产品线，代码九成相同，剩下那一成是平台 API 差异。
+这个模组有两条产品线，底层按键接管各写各的，界面层目前是两套实现。
 **动任何东西之前先看这份**，判断要不要两边都改——不然改了一边、另一边静默落后。
 
 ## 两条线
@@ -13,17 +13,25 @@
 | JDK | 21 | 17 |
 | CurseForge 显示名 | `Key Conflict Wheel <ver> [NeoForge 1.21.1]` | `Key Conflict Wheel <ver> [Forge 1.20.1]` |
 | 有修饰键 / 组合键 | 有 | **没有**（1.20.1 的 KeyBinding 没这个字段） |
+| 界面层状态 | 独立渲染层 + 新动效（WheelRenderer / WheelFx / WheelLayout / WheelTheme / WheelButton） | **尚未移植**，仍是旧的单类自绘界面 |
 
 ## 两边一致的文件（改一边就得抄另一边）
 
-这些是「轮盘本身」，不含平台 API：
-
-- `ConflictWheelScreen.java` —— 界面、交互、几何布局
-- `MasterMenuScreen.java` —— 总控菜单
-- `WheelConfig.java` —— 配置文件读写
-- `WheelStyle.java` / `WheelDraw.java` / `WheelSounds.java` —— 外观与音效
+- `WheelConfig.java` —— 配置文件读写（只差 `FMLPaths` 的 import 包名）
+- `WheelSounds.java` —— 音效
 - `KeyRef.java` —— 物理键引用
 - `EarlyKeyboardGuard.java` —— GLFW 回调替换，纯 LWJGL，和加载器无关
+
+## 仅 NeoForge 线（重做后的界面层；Forge 线未移植）
+
+- `ConflictWheelScreen.java` —— 状态与交互；几何交给 `WheelLayout`，绘制交给 `WheelRenderer`
+- `WheelRenderer.java` —— 轮盘的绘制与动效视觉
+- `WheelFx.java` —— 纯显示的动画权重（不参与命中与结算）
+- `WheelTheme.java` / `WheelStyle.java` —— 语义色板；存档风格 id 仍是 `vanilla` / `glass`
+- `WheelDraw.java` —— 批量绘制原语（渐变、圆角、软阴影、圆头线）
+- `MasterMenuScreen.java` / `WheelButton.java` —— 总控菜单面板与按钮样式
+
+往 Forge 线移植界面时，先按 Forge 1.20.1 的 `BufferBuilder` / `mouseScrolled` 签名分别改写，不要直接整文件覆盖。
 
 ## 平台独有的
 

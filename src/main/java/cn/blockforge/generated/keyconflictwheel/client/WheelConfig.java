@@ -58,13 +58,18 @@ public final class WheelConfig {
     /** 轮盘中心相对屏幕中心的偏移（GUI 缩放像素），在轮盘上的"调整位置"模式里拖动得到 */
     public double offsetX = 0.0;
     public double offsetY = 0.0;
-    /** 右下角那排小按钮相对默认位置（贴屏幕右下角）的偏移，按住右键拖动得到 */
-    public double hudDX = 0.0;
-    public double hudDY = 0.0;
+    /**
+     * 右下角那排小按钮相对默认位置（右下角靠里一点）的偏移量，按住右键拖动得到。
+     * 存成屏幕宽高的比例而不是像素：在全屏拖好之后再缩成小窗口，位置会跟着等比缩放，不会挤到轮盘上。
+     */
+    public double hudShiftX = 0.0;
+    public double hudShiftY = 0.0;
     /** 每个物理键上的扇区顺序：KeyRef 序列化 -> 功能名列表。在轮盘上拖扇区重排得到 */
     public Map<String, List<String>> sectorOrder = new LinkedHashMap<>();
-    /** 轮盘界面风格：vanilla（原版 GUI）／glass（淡玻璃 HUD）。缺省玻璃，看不清时玩家可自己切回原版 */
-    public String uiStyle = WheelStyle.GLASS.id;
+    /** 轮盘上那张操作说明小卡片是否已被玩家关掉；关掉后左上角留一个 ? 小按钮，点一下能再打开 */
+    public boolean helpHidden = false;
+    /** 轮盘界面风格：vanilla（毛玻璃，沿用旧 id，默认）／glass（暗色玻璃）。玩家可在总菜单或快捷键切换 */
+    public String uiStyle = WheelStyle.FROSTED.id;
 
     private static WheelConfig instance = load();
 
@@ -92,8 +97,8 @@ public final class WheelConfig {
                     cfg.wheelScale = clampScale(cfg.wheelScale);
                     cfg.offsetX = clampOffset(cfg.offsetX);
                     cfg.offsetY = clampOffset(cfg.offsetY);
-                    cfg.hudDX = clampOffset(cfg.hudDX);
-                    cfg.hudDY = clampOffset(cfg.hudDY);
+                    cfg.hudShiftX = clampShift(cfg.hudShiftX);
+                    cfg.hudShiftY = clampShift(cfg.hudShiftY);
                     cfg.uiStyle = WheelStyle.byId(cfg.uiStyle).id;
                     // 老配置文件升级：铺一次默认拉黑的移动键，之后玩家删掉就不再塞回来
                     if (!cfg.defaultsApplied) {
@@ -209,22 +214,22 @@ public final class WheelConfig {
         save();
     }
 
-    /** 右下角那排小按钮：拖动时实时更新（不落盘） */
-    public void moveButtonsTo(double dx, double dy) {
-        this.hudDX = clampOffset(dx);
-        this.hudDY = clampOffset(dy);
+    /** 右下角那排小按钮：拖动时实时更新（不落盘）；入参是相对默认位置的屏幕比例 */
+    public void moveButtonsTo(double shiftX, double shiftY) {
+        this.hudShiftX = clampShift(shiftX);
+        this.hudShiftY = clampShift(shiftY);
     }
 
     /** 小按钮位置落盘 */
     public void saveButtons() {
-        this.hudDX = clampOffset(this.hudDX);
-        this.hudDY = clampOffset(this.hudDY);
+        this.hudShiftX = clampShift(this.hudShiftX);
+        this.hudShiftY = clampShift(this.hudShiftY);
         save();
     }
 
     public void resetButtons() {
-        this.hudDX = 0.0;
-        this.hudDY = 0.0;
+        this.hudShiftX = 0.0;
+        this.hudShiftY = 0.0;
         save();
     }
 
@@ -232,7 +237,7 @@ public final class WheelConfig {
     public boolean layoutCustomized() {
         return Math.abs(offsetX) > 1.0 || Math.abs(offsetY) > 1.0
                 || Math.abs(wheelScale - 1.0) > 0.01
-                || Math.abs(hudDX) > 1.0 || Math.abs(hudDY) > 1.0;
+                || Math.abs(hudShiftX) > 0.002 || Math.abs(hudShiftY) > 0.002;
     }
 
     /**
@@ -271,5 +276,10 @@ public final class WheelConfig {
     private static double clampOffset(double v) {
         if (Double.isNaN(v) || Double.isInfinite(v)) return 0.0;
         return Math.max(-4000.0, Math.min(4000.0, v));
+    }
+
+    private static double clampShift(double v) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) return 0.0;
+        return Math.max(-1.5, Math.min(1.5, v));
     }
 }

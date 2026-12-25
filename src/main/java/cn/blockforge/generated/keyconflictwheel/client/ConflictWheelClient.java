@@ -1,7 +1,13 @@
 package cn.blockforge.generated.keyconflictwheel.client;
 
+import cn.blockforge.generated.keyconflictwheel.KeyConflictWheelMod;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.client.event.RegisterShadersEvent;
+import org.slf4j.LoggerFactory;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -96,6 +102,17 @@ public final class ConflictWheelClient {
     private static void trackPhysical(KeyRef ref, int action) {
         if (action == GLFW.GLFW_RELEASE) physicallyDown.remove(ref);
         else if (action == GLFW.GLFW_PRESS) physicallyDown.add(ref);
+    }
+
+    /** 注册毛玻璃主题的局部模糊着色器（资源重载时也会重新触发） */
+    public static void onRegisterShaders(RegisterShadersEvent event) {
+        try {
+            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(KeyConflictWheelMod.MOD_ID, "kcw_blur");
+            event.registerShader(new ShaderInstance(event.getResourceProvider(), id, DefaultVertexFormat.POSITION_TEX),
+                    WheelBlur::setShader);
+        } catch (Exception e) {
+            LoggerFactory.getLogger("KeyConflictWheel").warn("[KeyConflictWheel] 毛玻璃模糊着色器加载失败，将只显示透明外框", e);
+        }
     }
 
     public static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {

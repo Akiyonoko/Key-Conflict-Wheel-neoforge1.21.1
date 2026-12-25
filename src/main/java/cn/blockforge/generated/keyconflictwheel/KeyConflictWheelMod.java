@@ -19,6 +19,7 @@ public final class KeyConflictWheelMod {
     public KeyConflictWheelMod(IEventBus modBus, Dist dist) {
         if (dist == Dist.CLIENT) {
             modBus.addListener(ConflictWheelClient::onRegisterKeyMappings);
+            modBus.addListener(ConflictWheelClient::onRegisterShaders);
             NeoForge.EVENT_BUS.register(ConflictWheelClient.INSTANCE);
         }
     }

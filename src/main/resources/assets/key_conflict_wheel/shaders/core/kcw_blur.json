@@ -1,0 +1,17 @@
+{
+    "vertex": "key_conflict_wheel:kcw_blur",
+    "fragment": "key_conflict_wheel:kcw_blur",
+    "samplers": [
+        { "name": "Sampler0" }
+    ],
+    "uniforms": [
+        { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "RegionOrigin", "type": "float", "count": 2, "values": [ 0.0, 0.0 ] },
+        { "name": "RegionSize", "type": "float", "count": 2, "values": [ 1.0, 1.0 ] },
+        { "name": "Circle", "type": "float", "count": 2, "values": [ 0.0, 0.0 ] },
+        { "name": "BlurStep", "type": "float", "count": 2, "values": [ 0.01, 0.01 ] },
+        { "name": "Radius", "type": "float", "count": 1, "values": [ 1.0 ] },
+        { "name": "Opacity", "type": "float", "count": 1, "values": [ 1.0 ] }
+    ]
+}
